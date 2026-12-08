@@ -1,0 +1,144 @@
+﻿@page "/admin/services/create"
+@rendermode InteractiveServer
+
+@using HairSalon.Web.Clients
+@using HairSalon.Web.Dtos
+@using Microsoft.AspNetCore.Authorization
+
+@attribute [Authorize(Roles = "Admin")]
+
+@inject ServiceApiClient ServiceApiClient
+@inject NavigationManager Navigation
+@inject ILogger<CreateService> Logger
+
+<PageTitle>Add service</PageTitle>
+
+<h1>Add service</h1>
+
+<p>Enter the details of the new service.</p>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+}
+
+<EditForm Model="input"
+          OnValidSubmit="SaveServiceAsync"
+          FormName="create-service"
+          id="create-service-form">
+
+    <AntiforgeryToken />
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <fieldset disabled="@isSaving">
+        <div class="mb-3">
+            <label for="service-name" class="form-label">Name</label>
+            <InputText id="service-name"
+                       class="form-control"
+                       @bind-Value="input.Name" />
+        </div>
+
+        <div class="mb-3">
+            <label for="service-description" class="form-label">
+                Description
+            </label>
+            <InputTextArea id="service-description"
+                           class="form-control"
+                           rows="3"
+                           @bind-Value="input.Description" />
+        </div>
+
+        <div class="mb-3">
+            <label for="service-price" class="form-label">
+                Price (SEK)
+            </label>
+            <InputNumber id="service-price"
+                         class="form-control"
+                         step="0.01"
+                         @bind-Value="input.Price" />
+        </div>
+
+        <div class="mb-3">
+            <label for="service-duration" class="form-label">
+                Duration (minutes)
+            </label>
+            <InputNumber id="service-duration"
+                         class="form-control"
+                         @bind-Value="input.DurationMinutes" />
+        </div>
+
+        <div class="mb-3">
+            <label for="service-category" class="form-label">
+                Category
+            </label>
+            <InputText id="service-category"
+                       class="form-control"
+                       @bind-Value="input.Category" />
+        </div>
+
+        <button type="submit" class="btn btn-primary">
+            @(isSaving ? "Saving..." : "Save service")
+        </button>
+    </fieldset>
+</EditForm>
+
+<a href="admin" class="btn btn-outline-secondary mt-3">
+    Back to administration
+</a>
+
+@code {
+    private CreateServiceDto input = new CreateServiceDto
+    {
+        DurationMinutes = 30
+    };
+
+    private bool isSaving;
+    private string? errorMessage;
+
+    private async Task SaveServiceAsync()
+    {
+        if (isSaving)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+
+        try
+        {
+            int statusCode = await ServiceApiClient.CreateServiceAsync(
+                input, "create-service-form");
+
+            if (statusCode == 201)
+            {
+                Navigation.NavigateTo("/services");
+            }
+            else if (statusCode == 401 || statusCode == 403)
+            {
+                errorMessage = "Please sign in with an administrator account.";
+            }
+            else if (statusCode == 400)
+            {
+                errorMessage = "Check the entered values. If they are correct, " + "reload the page and try again.";
+            }
+            else
+            {
+                errorMessage = "The service could not be saved. Please try again.";
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not create the service.");
+
+            errorMessage = "The request could not be completed. " + "Check the services list before trying again.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

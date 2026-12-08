@@ -1,0 +1,21 @@
+﻿# Generated build files
+[Bb]in/
+[Oo]bj/
+
+# Local Visual Studio settings
+.vs/
+*.user
+*.suo
+
+# Submission archives
+*.zip
+*.7z
+*.rar
+
+# Local database files and backups
+*.mdf
+*.ldf
+*.bak
+
+# Local development configuration
+appsettings.Development.json

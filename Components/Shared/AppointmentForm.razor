@@ -1,0 +1,112 @@
+﻿@using HairSalon.Web.Dtos
+@using System.Globalization
+
+<EditForm Model="Input"
+          OnValidSubmit="SubmitAsync"
+          FormName="@FormId"
+          id="@FormId">
+
+    <AntiforgeryToken />
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <fieldset disabled="@IsSaving">
+        <div class="mb-3">
+            <label for="@(FormId + "-service")" class="form-label">
+                Service
+            </label>
+
+            <InputSelect id="@(FormId + "-service")" class="form-select" @bind-Value="Input.ServiceId">
+                <option value="0">Select a service</option>
+
+                @foreach (var service in Services)
+                {
+                    <option value="@service.ServiceId">
+                        @service.Name -
+                        @service.Price.ToString("N2", CultureInfo.InvariantCulture) SEK
+                        (@service.DurationMinutes minutes)
+                    </option>
+                }
+            </InputSelect>
+        </div>
+
+        <div class="mb-3">
+            <label for="@(FormId + "-stylist")" class="form-label">
+                Stylist
+            </label>
+
+            <InputSelect id="@(FormId + "-stylist")" class="form-select" @bind-Value="Input.StylistId">
+                <option value="0">Select a stylist</option>
+
+                @foreach (var stylist in Stylists)
+                {
+                    <option value="@stylist.StylistId">
+                        @stylist.FirstName @stylist.LastName
+                    </option>
+                }
+            </InputSelect>
+        </div>
+
+        <div class="mb-3">
+            <label for="@(FormId + "-date")" class="form-label">
+                Date
+            </label>
+
+            <InputDate id="@(FormId + "-date")" class="form-control" min="@MinimumDate" @bind-Value="Input.AppointmentDate" />
+        </div>
+
+        <div class="mb-3">
+            <label for="@(FormId + "-time")" class="form-label">
+                Start time
+            </label>
+
+            <InputDate id="@(FormId + "-time")" Type="InputDateType.Time" class="form-control" @bind-Value="Input.StartTime" />
+        </div>
+
+        <div class="mb-3">
+            <label for="@(FormId + "-notes")" class="form-label">
+                Notes (optional)
+            </label>
+
+            <InputTextArea id="@(FormId + "-notes")" class="form-control" rows="3" maxlength="1000" @bind-Value="Input.Notes" />
+        </div>
+
+        <button type="submit" class="btn btn-primary">
+            @(IsSaving ? "Booking..." : "Book appointment")
+        </button>
+    </fieldset>
+</EditForm>
+
+@code {
+    [Parameter]
+    public CreateAppointmentDto Input { get; set; } = new CreateAppointmentDto();
+
+    [Parameter]
+    public List<ServiceDto> Services { get; set; } = new List<ServiceDto>();
+
+    [Parameter]
+    public List<StylistDto> Stylists { get; set; } = new List<StylistDto>();
+
+    [Parameter]
+    public string FormId { get; set; } = "appointment-form";
+
+    [Parameter]
+    public bool IsSaving { get; set; }
+
+    [Parameter]
+    public EventCallback<CreateAppointmentDto> OnSave { get; set; }
+
+    private string MinimumDate => DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    //Passes the validated form data to the parent component through OnSave.
+    //The parent component handles the API request and its result.
+    private async Task SubmitAsync()
+    {
+        if (IsSaving)
+        {
+            return;
+        }
+
+        await OnSave.InvokeAsync(Input);
+    }
+}

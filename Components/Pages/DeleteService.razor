@@ -1,0 +1,131 @@
+﻿@page "/admin/services/delete/{Id:int}"
+@rendermode InteractiveServer
+
+@using HairSalon.Web.Clients
+@using HairSalon.Web.Dtos
+@using Microsoft.AspNetCore.Authorization
+
+@attribute [Authorize(Roles = "Admin")]
+
+@inject ServiceApiClient ServiceApiClient
+@inject NavigationManager Navigation
+@inject ILogger<DeleteService> Logger
+
+<PageTitle>Delete service</PageTitle>
+
+<h1>Delete service</h1>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+}
+
+@if (isLoading)
+{
+    <p>Loading service...</p>
+}
+else if(service != null)
+{
+    <p>
+        Are you sure you want to remove
+        <strong>@service.Name</strong>
+        from the available services?
+    </p>
+
+    <p class="text-muted"> Existing appointments will be kept.</p>
+
+    <form id="delete-service-form" method="post" @formname="delete-service" @onsubmit="ConfirmDeleteAsync" @onsubmit:preventDefault>
+        <AntiforgeryToken />
+
+        <button type="submit" class="btn btn-danger" disabled="@isDeleting">@(isDeleting ? "Deleting..." : "Delete service")</button>
+    </form>
+}
+
+<a href="services" class="btn btn-outline-danger-secondary mt-3"> Cancel</a>
+
+@code
+{
+    [Parameter]
+    public int Id { get; set; }
+
+    private ServiceDto? service;
+    private bool isLoading = true;
+    private bool isDeleting;
+    private string? errorMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        service = null;
+        errorMessage = null;
+
+        try
+        {
+            service = await ServiceApiClient.GetServiceAsync(Id);
+
+            if(service == null)
+            {
+                errorMessage = "The requested service could not be found.";
+            }
+        }
+        catch(Exception exception)
+        {
+            Logger.LogError(exception, "Could not load the service.");
+
+            errorMessage = "The service could not be loaded. Please reload the page.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if(isDeleting || service == null)
+        {
+            return;
+        }
+        isDeleting = true;
+        errorMessage = null;
+
+        try
+        {
+            int statusCode = await ServiceApiClient.DeleteServiceAsync(service.ServiceId, "delete-service-form");
+
+            if(statusCode == 204)
+            {
+                Navigation.NavigateTo("/services");
+            }
+            else if(statusCode == 404)
+            {
+                errorMessage = "The service has already been removed or could not be found.";
+                service = null;
+            }
+            else if(statusCode == 401 || statusCode == 403)
+            {
+                errorMessage = "Please sign in with an administrator account.";
+            }
+            else if(statusCode == 400)
+            {
+                errorMessage = "The request could not be processed. " + "Reload the page and try again.";
+            }
+            else
+            {
+                errorMessage = "The service could not be removed. Please try again.";
+            }
+        }
+        catch(Exception exception)
+        {
+            Logger.LogError(exception, "Could not remove the service.");
+
+            errorMessage = "The request could not be completed. " + "Check the services list before trying again.";
+        }
+        finally
+        {
+            isDeleting = false;
+        }
+    }
+}

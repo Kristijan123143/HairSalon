@@ -1,0 +1,298 @@
+﻿@page "/appointments"
+@rendermode InteractiveServer
+@attribute [Authorize]
+
+@using HairSalon.Web.Clients
+@using HairSalon.Web.Dtos
+@using Microsoft.AspNetCore.Authorization
+@using System.Globalization
+@using HairSalon.Web.Models
+
+@inject AppointmentApiClient AppointmentApi
+@inject ILogger<MyAppointments> Logger
+
+<PageTitle>My appointments</PageTitle>
+
+<h1>My appointments</h1>
+
+<p>View your bookings and their current status.</p>
+
+<a href="appointments/book" class="btn btn-primary mb-4">
+    Book appointment
+</a>
+
+@if (cancellationMessage != null)
+{
+    <div class="alert alert-success" role="status">
+        @cancellationMessage
+    </div>
+}
+
+@if (cancellationErrors.Count > 0)
+{
+    <div class="alert alert-danger" role="alert">
+        <ul class="mb-0">
+            @foreach (var error in cancellationErrors)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+@if (isLoading)
+{
+    <p>Loading your appointments...</p>
+}
+else if (errorMessage != null)
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+
+    <button class="btn btn-outline-primary"
+            @onclick="LoadAppointmentsAsync">
+        Try again
+    </button>
+}
+else if (appointments.Count == 0)
+{
+    <p>You have no appointments yet.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Time</th>
+                    <th scope="col">Service</th>
+                    <th scope="col">Stylist</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Notes</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var appointment in appointments)
+                {
+                    <tr @key="appointment.AppointmentId">
+                        <td>
+                            @appointment.AppointmentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                        </td>
+
+                        <td>
+                            @appointment.StartTime.ToString("HH:mm", CultureInfo.InvariantCulture)
+                            –
+                            @appointment.EndTime.ToString("HH:mm", CultureInfo.InvariantCulture)
+                        </td>
+
+                        <td>@appointment.ServiceName</td>
+                        <td>@appointment.StylistName</td>
+                        <td>@appointment.Status</td>
+                        <td>@appointment.Notes</td>
+
+                        <td>
+                            @if (CanCancel(appointment))
+                            {
+                                @if (selectedAppointmentId == appointment.AppointmentId)
+                                {
+                                    <form id="@CancellationFormId"
+                                          @onsubmit="() => CancelAppointmentAsync(appointment)"
+                                          @onsubmit:preventDefault>
+
+                                        <AntiforgeryToken />
+
+                                        <p class="mb-2">Cancel this appointment?</p>
+
+                                        <button type="submit"
+                                                class="btn btn-danger btn-sm"
+                                                disabled="@isCancelling">
+                                            @(isCancelling ? "Cancelling..." : "Yes, cancel")
+                                        </button>
+
+                                        <button type="button"
+                                                class="btn btn-outline-secondary btn-sm"
+                                                disabled="@isCancelling"
+                                                @onclick="KeepAppointment">
+                                            No, keep it
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <button type="button"
+                                            class="btn btn-outline-danger btn-sm"
+                                            disabled="@isCancelling"
+                                            @onclick="() => SelectCancellation(appointment.AppointmentId)">
+                                        Cancel appointment
+                                    </button>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<AppointmentDto> appointments = new List<AppointmentDto>();
+    private const string CancellationFormId = "cancel-appointment-form";
+
+    private int? selectedAppointmentId;
+    private bool isCancelling;
+    private string? cancellationMessage;
+
+    private List<string> cancellationErrors = new List<string>();
+
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    //Waits for the first interactive render before loading data through JS.
+    //Requests a new render after the asynchronous load finishes. 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAppointmentsAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadAppointmentsAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+        appointments.Clear();
+
+        try
+        {
+            var response = await AppointmentApi.GetMyAppointmentsAsync();
+
+            if (response.StatusCode == 200)
+            {
+                appointments = response.Appointments;
+            }
+            else if (response.StatusCode == 401 ||
+                     response.StatusCode == 403)
+            {
+                errorMessage = "Please sign in again to view your appointments.";
+            }
+            else
+            {
+                errorMessage = "Your appointments could not be loaded. Please try again.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unable to load the user's appointments.");
+
+            errorMessage = "Your appointments could not be loaded. Please try again.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+    private bool CanCancel(AppointmentDto appointment)
+    {
+        bool hasAllowedStatus =
+            appointment.Status == AppointmentStatus.Pending ||
+            appointment.Status == AppointmentStatus.Confirmed;
+
+        DateTime appointmentStart =
+            appointment.AppointmentDate.ToDateTime(appointment.StartTime);
+
+        return hasAllowedStatus && appointmentStart > DateTime.Now;
+    }
+
+    private void SelectCancellation(int appointmentId)
+    {
+        if (isCancelling)
+        {
+            return;
+        }
+
+        selectedAppointmentId = appointmentId;
+        cancellationMessage = null;
+        cancellationErrors.Clear();
+    }
+
+    private void KeepAppointment()
+    {
+        if (isCancelling)
+        {
+            return;
+        }
+
+        selectedAppointmentId = null;
+        cancellationErrors.Clear();
+    }
+
+    private async Task CancelAppointmentAsync(AppointmentDto appointment)
+    {
+        if (isCancelling)
+        {
+            return;
+        }
+
+        isCancelling = true;
+        cancellationMessage = null;
+        cancellationErrors.Clear();
+
+        try
+        {
+            var response = await AppointmentApi.CancelAppointmentAsync(
+                appointment.AppointmentId, CancellationFormId);
+
+            if (response.StatusCode == 204)
+            {
+                appointment.Status = AppointmentStatus.Cancelled;
+                selectedAppointmentId = null;
+
+                cancellationMessage = "Your appointment has been cancelled.";
+            }
+            else if (response.StatusCode == 401 ||
+                     response.StatusCode == 403)
+            {
+                cancellationErrors.Add("Please sign in again to cancel your appointment.");
+            }
+            else if (response.StatusCode == 404)
+            {
+                selectedAppointmentId = null;
+
+                cancellationErrors.Add("The appointment could not be found. Reload the page.");
+            }
+            else if (response.StatusCode == 400)
+            {
+                foreach (var messages in response.Errors.Values)
+                {
+                    cancellationErrors.AddRange(messages);
+                }
+
+                if (cancellationErrors.Count == 0)
+                {
+                    cancellationErrors.Add("The cancellation failed. Reload the page and try again.");
+                }
+            }
+            else
+            {
+                cancellationErrors.Add("The appointment could not be cancelled. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unable to complete the cancellation request.");
+
+            cancellationErrors.Add("Unable to confirm the cancellation. " + "Reload the page to check the appointment status.");
+        }
+        finally
+        {
+            isCancelling = false;
+        }
+    }
+}

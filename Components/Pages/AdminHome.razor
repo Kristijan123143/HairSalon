@@ -1,0 +1,164 @@
+﻿@page "/admin"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using HairSalon.Web.Clients
+@using HairSalon.Web.Dtos
+@using Microsoft.AspNetCore.Authorization
+
+@inject AppointmentApiClient AppointmentApi
+@inject ILogger<AdminHome> Logger
+
+<PageTitle>Administration</PageTitle>
+
+<h1>Administration</h1>
+
+<p>View booking statistics and manage the salon.</p>
+
+<div class="d-flex gap-2 flex-wrap mb-4">
+    <a href="admin/services/create" class="btn btn-primary">
+        Add service
+    </a>
+
+    <a href="admin/stylists/create" class="btn btn-outline-primary">
+        Add stylist
+    </a>
+
+    <a href="admin/appointments" class="btn btn-outline-primary">
+        View appointments
+    </a>
+
+    <a href="admin/stylists" class="btn btn-outline-primary">
+        Manage stylists
+    </a>
+
+    <button type="button" class="btn btn-outline-secondary" disabled="@isLoading" @onclick="LoadDashboardAsync">
+        Refresh statistics
+    </button>
+</div>
+
+@if (isLoading)
+{
+    <p role="status">Loading statistics...</p>
+}
+else if (errorMessage != null)
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+}
+else if (dashboard != null)
+{
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card card-body h-100">
+                <h2 class="h6">Today's appointments</h2>
+                <p class="fs-3 mb-0">@dashboard.AppointmentsToday</p>
+                <p class="small text-muted mb-0">Excludes cancelled bookings.</p>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card card-body h-100">
+                <h2 class="h6">Upcoming appointments</h2>
+                <p class="fs-3 mb-0">@dashboard.UpcomingAppointments</p>
+                <p class="small text-muted mb-0">Pending or confirmed bookings.</p>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card card-body h-100">
+                <h2 class="h6">Awaiting confirmation</h2>
+                <p class="fs-3 mb-0">@dashboard.PendingAppointments</p>
+                <p class="small text-muted mb-0">Pending bookings across all dates.</p>
+            </div>
+        </div>
+    </div>
+
+    <h2 class="h4">Most booked services</h2>
+
+    <p class="text-muted">
+        Up to five services across all dates. Cancelled bookings are excluded.
+    </p>
+
+    @if (dashboard.PopularServices.Count == 0)
+    {
+        <p>No bookings to summarize yet.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th scope="col">Service</th>
+                        <th scope="col" class="text-end">Bookings</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var service in dashboard.PopularServices)
+                    {
+                        <tr>
+                            <td>@service.ServiceName</td>
+                            <td class="text-end">@service.BookingCount</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private AdminDashboardDto? dashboard;
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadDashboardAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadDashboardAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+        dashboard = null;
+
+        try
+        {
+            var response = await AppointmentApi.GetAdminDashboardAsync();
+
+            if (response.StatusCode == 200 && response.Dashboard != null)
+            {
+                dashboard = response.Dashboard;
+            }
+            else if (response.StatusCode == 401)
+            {
+                errorMessage = "Please sign in again to view statistics.";
+            }
+            else if (response.StatusCode == 403)
+            {
+                errorMessage = "You do not have permission to view statistics.";
+            }
+            else
+            {
+                errorMessage = "Statistics could not be loaded. Please try again.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unable to load administration statistics.");
+
+            errorMessage = "Statistics could not be loaded. Please try again.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

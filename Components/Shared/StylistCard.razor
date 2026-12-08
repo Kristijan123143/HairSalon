@@ -1,0 +1,23 @@
+﻿@using HairSalon.Web.Dtos
+
+<div class="card h-100">
+    <div class="card-body">
+        <h2 class="h5 card-title">
+            @Stylist.FirstName @Stylist.LastName
+        </h2>
+
+        <p class="text-muted">@Stylist.Specialization</p>
+
+        <p class="card-text">@Stylist.Bio</p>
+
+        <p class="mb-0">
+            Experience: @Stylist.YearsOfExperience years
+        </p>
+    </div>
+</div>
+
+@code
+{
+    [Parameter]
+    public StylistDto Stylist { get; set; } = new StylistDto();
+}

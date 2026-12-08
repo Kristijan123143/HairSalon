@@ -1,0 +1,347 @@
+﻿@page "/admin/appointments"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using HairSalon.Web.Clients
+@using HairSalon.Web.Dtos
+@using Microsoft.AspNetCore.Authorization
+@using System.Globalization
+@using HairSalon.Web.Models
+
+@inject AppointmentApiClient AppointmentApi
+@inject ILogger<AdminAppointments> Logger
+
+<PageTitle>All appointments</PageTitle>
+
+<h1>All appointments</h1>
+
+<p>View bookings for all customers.</p>
+
+<a href="admin" class="btn btn-outline-secondary mb-4">
+    Back to administration
+</a>
+
+@if (statusMessage != null)
+{
+    <div class="alert alert-success" role="status">
+        @statusMessage
+    </div>
+}
+
+@if (statusErrors.Count > 0)
+{
+    <div class="alert alert-danger" role="alert">
+        <ul class="mb-0">
+            @foreach (var error in statusErrors)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+@if (isLoading)
+{
+    <p>Loading appointments...</p>
+}
+else if (errorMessage != null)
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+
+    <button type="button"
+            class="btn btn-outline-primary"
+            @onclick="LoadAppointmentsAsync">
+        Try again
+    </button>
+}
+else if (appointments.Count == 0)
+{
+    <p>No appointments found.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Time</th>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Service</th>
+                    <th scope="col">Stylist</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Notes</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var appointment in appointments)
+                {
+                    <tr @key="appointment.AppointmentId">
+                        <td class="text-nowrap">
+                            @appointment.AppointmentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                </td>
+
+                <td class="text-nowrap">
+                    @appointment.StartTime.ToString("HH:mm", CultureInfo.InvariantCulture)
+                    –
+                    @appointment.EndTime.ToString("HH:mm", CultureInfo.InvariantCulture)
+                </td>
+
+                      <td>@appointment.CustomerEmail</td>
+                      <td>@appointment.ServiceName</td>
+                      <td>@appointment.StylistName</td>
+                      <td>@appointment.Status</td>
+                      <td>@appointment.Notes</td>
+                      <td>
+
+                            @if (CanChangeStatus(appointment))
+                            {
+                                @if (selectedAppointmentId == appointment.AppointmentId)
+                                {
+                                    <form id="@StatusFormId"
+                                          @onsubmit="() => UpdateStatusAsync(appointment)"
+                                          @onsubmit:preventDefault>
+
+                                        <AntiforgeryToken />
+
+                                        <p class="mb-2">
+                                            Change status to <strong>@selectedStatus</strong>?
+                                        </p>
+
+                                        <button type="submit"
+                                                class="btn btn-primary btn-sm"
+                                                disabled="@isUpdating">
+                                            @(isUpdating ? "Saving..." : "Yes, save")
+                                        </button>
+
+                                        <button type="button"
+                                                class="btn btn-outline-secondary btn-sm"
+                                                disabled="@isUpdating"
+                                                @onclick="KeepCurrentStatus">
+                                            Keep current status
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <div class="d-flex gap-2 flex-wrap">
+                                        @if (appointment.Status == AppointmentStatus.Pending)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-outline-primary btn-sm"
+                                                    disabled="@isUpdating"
+                                                    @onclick="() => SelectStatus(appointment.AppointmentId, AppointmentStatus.Confirmed)">
+                                                Confirm
+                                            </button>
+                                        }
+
+                                        <button type="button"
+                                                class="btn btn-outline-success btn-sm"
+                                                disabled="@(isUpdating || !CanComplete(appointment))"
+                                                @onclick="() => SelectStatus(appointment.AppointmentId, AppointmentStatus.Completed)">
+                                            Complete
+                                        </button>
+
+                                        <button type="button"
+                                                class="btn btn-outline-danger btn-sm"
+                                                disabled="@isUpdating"
+                                                @onclick="() => SelectStatus(appointment.AppointmentId, AppointmentStatus.Cancelled)">
+                                            Cancel appointment
+                                        </button>
+                                    </div>
+
+                                    @if (!CanComplete(appointment))
+                                    {
+                                        <div class="small text-muted mt-1">
+                                            Complete is available after the appointment ends.
+                                        </div>
+                                    }
+                                }
+                            }
+                        </td>
+					</tr>
+				}    
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<AdminAppointmentDto> appointments = new List<AdminAppointmentDto>();
+    private const string StatusFormId = "update-appointment-status-form";
+
+    private int? selectedAppointmentId;
+    private AppointmentStatus selectedStatus;
+    private bool isUpdating;
+    private string? statusMessage;
+
+    private List<string> statusErrors = new List<string>();
+
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAppointmentsAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadAppointmentsAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+        appointments.Clear();
+
+        try
+        {
+            var response = await AppointmentApi.GetAdminAppointmentsAsync();
+
+            if (response.StatusCode == 200)
+            {
+                appointments = response.Appointments;
+            }
+            else if (response.StatusCode == 401)
+            {
+                errorMessage = "Please sign in again to view appointments.";
+            }
+            else if (response.StatusCode == 403)
+            {
+                errorMessage = "You do not have permission to view all appointments.";
+            }
+            else
+            {
+                errorMessage = "Appointments could not be loaded. Please try again.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unable to load appointments for administration.");
+
+            errorMessage = "Appointments could not be loaded. Please try again.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    //These helpers control the available status actions in the UI.
+    //AppointmentService independently checks the rules before saving changes.
+    private bool CanChangeStatus(AdminAppointmentDto appointment)
+    {
+        return appointment.Status == AppointmentStatus.Pending ||
+               appointment.Status == AppointmentStatus.Confirmed;
+    }
+
+    private bool CanComplete(AdminAppointmentDto appointment)
+    {
+        DateTime appointmentEnd =
+            appointment.AppointmentDate.ToDateTime(appointment.EndTime);
+
+        return CanChangeStatus(appointment) && appointmentEnd <= DateTime.Now;
+    }
+
+    private void SelectStatus(int appointmentId, AppointmentStatus status)
+    {
+        if (isUpdating)
+        {
+            return;
+        }
+
+        selectedAppointmentId = appointmentId;
+        selectedStatus = status;
+
+        statusMessage = null;
+        statusErrors.Clear();
+    }
+
+    private void KeepCurrentStatus()
+    {
+        if (isUpdating)
+        {
+            return;
+        }
+
+        selectedAppointmentId = null;
+        statusErrors.Clear();
+    }
+
+    private async Task UpdateStatusAsync(AdminAppointmentDto appointment)
+    {
+        if (isUpdating)
+        {
+            return;
+        }
+
+        isUpdating = true;
+        statusMessage = null;
+        statusErrors.Clear();
+
+        try
+        {
+            var input = new UpdateAppointmentStatusDto
+            {
+                Status = selectedStatus
+            };
+
+            var response = await AppointmentApi.UpdateAppointmentStatusAsync(appointment.AppointmentId, input, StatusFormId);
+
+            if (response.StatusCode == 204)
+            {
+                appointment.Status = selectedStatus;
+                selectedAppointmentId = null;
+
+                statusMessage = $"Appointment #{appointment.AppointmentId} is now {selectedStatus}.";
+            }
+            else if (response.StatusCode == 401)
+            {
+                statusErrors.Add("Please sign in again to update appointments.");
+            }
+            else if (response.StatusCode == 403)
+            {
+                statusErrors.Add("You do not have permission to update appointments.");
+            }
+            else if (response.StatusCode == 404)
+            {
+                selectedAppointmentId = null;
+
+                statusErrors.Add("The appointment could not be found. Reload the page.");
+            }
+            else if (response.StatusCode == 400)
+            {
+                foreach (var messages in response.Errors.Values)
+                {
+                    statusErrors.AddRange(messages);
+                }
+
+                if (statusErrors.Count == 0)
+                {
+                    statusErrors.Add("The update failed. Reload the page and try again.");
+                }
+            }
+            else
+            {
+                statusErrors.Add("The status could not be updated. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            //The update may have been saved even if its response was lost.
+            //Ask the user to reload and verify the current status before retrying.
+            Logger.LogError(ex, "Unable to update the appointment status.");
+
+            statusErrors.Add("Unable to confirm the update. " + "Reload the page to check the appointment status.");
+        }
+        finally
+        {
+            isUpdating = false;
+        }
+    }
+}

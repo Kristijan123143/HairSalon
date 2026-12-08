@@ -1,0 +1,23 @@
+﻿@using HairSalon.Web.Dtos
+@using System.Globalization
+
+<div class="card h-100">
+	<div class="card-body">
+		<h2 class="h5 card-title">@Service.Name</h2>
+		<p class="text-muted">@Service.Category</p>
+		<p class="card-text">@Service.Description</p>
+		<p>Duration: @Service.DurationMinutes minutes</p>
+		<p class="fw-bold mb-0">@Service.Price.ToString("N2", CultureInfo.InvariantCulture) SEK</p>
+		<AuthorizeView Roles="Admin">
+			<a href="@($"admin/services/edit/{Service.ServiceId}")" class="btn btn-outline-primary mt-3">Edit</a>
+
+			<a href="@($"admin/services/delete/{Service.ServiceId}")" class="btn btn-outline-danger mt-3 ms-2">Delete</a>
+		</AuthorizeView>
+	</div>
+</div>
+
+@code
+{
+	[Parameter]
+	public ServiceDto Service { get; set; } = new ServiceDto();
+}

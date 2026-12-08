@@ -1,0 +1,178 @@
+﻿@page "/appointments/book"
+@rendermode InteractiveServer
+
+@using HairSalon.Web.Clients
+@using HairSalon.Web.Dtos
+@using HairSalon.Web.Components.Shared
+@using Microsoft.AspNetCore.Authorization
+
+@attribute [Authorize]
+
+@inject ServiceApiClient ServiceApi
+@inject StylistApiClient StylistApi
+@inject AppointmentApiClient AppointmentApi
+@inject ILogger<BookAppointment> Logger
+
+<PageTitle>Book appointment</PageTitle>
+
+<h1>Book appointment</h1>
+
+<p>Select a service, a stylist, and a date and time.</p>
+
+@if (isLoading)
+{
+    <p>Loading booking options...</p>
+}
+else if (loadError is not null)
+{
+    <div class="alert alert-danger" role="alert">
+        @loadError
+    </div>
+
+    <button type="button" class="btn btn-primary" @onclick="LoadOptionsAsync"> Try again </button>
+}
+else if (bookingCreated)
+{
+    <div class="alert alert-success" role="status">
+        Your appointment has been created and is awaiting confirmation.
+    </div>
+
+    <button type="button" class="btn btn-primary" @onclick="StartNewBookingAsync"> Book another appointment</button>
+}
+else if (services.Count == 0 || stylists.Count == 0)
+{
+    <div class="alert alert-info">
+        Online booking is currently unavailable.
+        Please try again later.
+    </div>
+}
+else
+{
+    @if (errors.Count > 0)
+    {
+        <div class="alert alert-danger" role="alert">
+            <ul class="mb-0">
+                @foreach (var error in errors)
+                {
+                    <li>@error</li>
+                }
+            </ul>
+        </div>
+    }
+
+    <AppointmentForm Input="@input"
+                     Services="@services"
+                     Stylists="@stylists"
+                     FormId="@BookingFormId"
+                     IsSaving="@isSaving"
+                     OnSave="SaveAppointmentAsync" />
+}
+
+@code {
+    private const string BookingFormId = "book-appointment-form";
+
+    private CreateAppointmentDto input = new CreateAppointmentDto();
+
+    private List<ServiceDto> services = new List<ServiceDto>();
+    private List<StylistDto> stylists = new List<StylistDto>();
+    private List<string> errors = new List<string>();
+
+    private bool isLoading;
+    private bool isSaving;
+    private bool bookingCreated;
+    private string? loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOptionsAsync();
+    }
+
+    private async Task LoadOptionsAsync()
+    {
+        if (isLoading)
+        {
+            return;
+        }
+
+        isLoading = true;
+        loadError = null;
+
+        try
+        {
+            services = await ServiceApi.GetServicesAsync();
+            stylists = await StylistApi.GetStylistsAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load booking options.");
+
+            loadError = "Unable to load services and stylists. Please try again.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SaveAppointmentAsync(CreateAppointmentDto appointment)
+    {
+        if (isSaving || bookingCreated)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errors.Clear();
+
+        try
+        {
+            var response = await AppointmentApi.CreateAppointmentAsync(
+                appointment, BookingFormId);
+
+            if (response.StatusCode == 201)
+            {
+                bookingCreated = true;
+            }
+            else if (response.StatusCode == 401 ||
+                     response.StatusCode == 403)
+            {
+                errors.Add("Please sign in again to book an appointment.");
+            }
+            else if (response.StatusCode == 400)
+            {
+                foreach (var messages in response.Errors.Values)
+                {
+                    errors.AddRange(messages);
+                }
+
+                if (errors.Count == 0)
+                {
+                    errors.Add("Check the entered values. If they are correct, " + "reload the page and try again.");
+                }
+            }
+            else
+            {
+                errors.Add("The appointment could not be saved. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not complete the booking request.");
+
+            errors.Add("Unable to confirm the booking result. " + "Please contact the salon before trying again.");
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task StartNewBookingAsync()
+    {
+        input = new CreateAppointmentDto();
+        bookingCreated = false;
+        errors.Clear();
+
+        await LoadOptionsAsync();
+    }
+}

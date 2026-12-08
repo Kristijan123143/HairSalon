@@ -1,0 +1,57 @@
+﻿@page "/"
+
+<PageTitle>HairSalon</PageTitle>
+
+<h1>Welcome to HairSalon</h1>
+
+<p class="lead">
+    Explore our treatments, meet our stylists, and book your next appointment.
+</p>
+
+<div class="row g-3 mt-2">
+    <div class="col-md-4">
+        <div class="card card-body h-100">
+            <h2 class="h4">Our services</h2>
+
+            <p>Find a treatment and compare prices and durations.</p>
+
+            <a href="services" class="btn btn-outline-primary mt-auto"> Browse services</a>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card card-body h-100">
+            <h2 class="h4">Our stylists</h2>
+
+            <p>Meet our team and explore their experience and specializations.</p>
+
+            <a href="stylists" class="btn btn-outline-primary mt-auto">Meet our stylists</a>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card card-body h-100">
+            <h2 class="h4">Your appointments</h2>
+
+            <AuthorizeView>
+                <Authorized>
+                    <p>Book a treatment or view your existing appointments.</p>
+
+                    <div class="d-flex gap-2 flex-wrap mt-auto">
+                        <a href="appointments/book" class="btn btn-primary">Book appointment</a>
+                        <a href="appointments" class="btn btn-outline-primary">My appointments</a>
+                    </div>
+                </Authorized>
+
+                <NotAuthorized>
+                    <p>Sign in or create an account to book an appointment.</p>
+
+                    <div class="d-flex gap-2 flex-wrap mt-auto">
+                        <a href="Account/Login" class="btn btn-primary">Login</a>
+                        <a href="Account/Register" class="btn btn-outline-primary">Register</a>
+                    </div>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </div>
+</div>

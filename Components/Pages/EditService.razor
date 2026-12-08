@@ -1,0 +1,195 @@
+﻿@page "/admin/services/edit/{Id:int}"
+@rendermode InteractiveServer
+
+@using HairSalon.Web.Clients
+@using HairSalon.Web.Dtos
+@using Microsoft.AspNetCore.Authorization
+
+@attribute [Authorize(Roles = "Admin")]
+
+@inject ServiceApiClient ServiceApiClient
+@inject NavigationManager Navigation
+@inject ILogger<EditService> Logger
+
+<PageTitle>Edit service</PageTitle>
+
+<h1>Edit service</h1>
+
+<p>Update the details of the service.</p>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+}
+
+@if (isLoading)
+{
+    <p>Loading service...</p>
+}
+else if (serviceFound)
+{
+    <EditForm Model="input"
+              OnValidSubmit="SaveServiceAsync"
+              FormName="edit-service"
+              id="edit-service-form">
+
+        <AntiforgeryToken />
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <fieldset disabled="@isSaving">
+            <div class="mb-3">
+                <label for="service-name" class="form-label">Name</label>
+                <InputText id="service-name"
+                           class="form-control"
+                           @bind-Value="input.Name" />
+            </div>
+
+            <div class="mb-3">
+                <label for="service-description" class="form-label">
+                    Description
+                </label>
+                <InputTextArea id="service-description"
+                               class="form-control"
+                               rows="3"
+                               @bind-Value="input.Description" />
+            </div>
+
+            <div class="mb-3">
+                <label for="service-price" class="form-label">
+                    Price (SEK)
+                </label>
+                <InputNumber id="service-price"
+                             class="form-control"
+                             step="0.01"
+                             @bind-Value="input.Price" />
+            </div>
+
+            <div class="mb-3">
+                <label for="service-duration" class="form-label">
+                    Duration (minutes)
+                </label>
+                <InputNumber id="service-duration"
+                             class="form-control"
+                             @bind-Value="input.DurationMinutes" />
+            </div>
+
+            <div class="mb-3">
+                <label for="service-category" class="form-label">
+                    Category
+                </label>
+                <InputText id="service-category"
+                           class="form-control"
+                           @bind-Value="input.Category" />
+            </div>
+
+            <button type="submit" class="btn btn-primary">
+                @(isSaving ? "Saving..." : "Save changes")
+            </button>
+        </fieldset>
+    </EditForm>
+}
+
+<a href="services" class="btn btn-outline-secondary mt-3">Back to services</a>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private UpdateServiceDto input = new UpdateServiceDto();
+
+    private bool isLoading = true;
+    private bool serviceFound;
+    private bool isSaving;
+    private string? errorMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        serviceFound = false;
+        errorMessage = null;
+
+        try
+        {
+            var service = await ServiceApiClient.GetServiceAsync(Id);
+
+            if (service == null)
+            {
+                errorMessage = "The requested service could not be found.";
+                return;
+            }
+
+            input = new UpdateServiceDto
+            {
+                Name = service.Name,
+                Description = service.Description,
+                Price = service.Price,
+                DurationMinutes = service.DurationMinutes,
+                Category = service.Category
+            };
+
+            serviceFound = true;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not load the service.");
+
+            errorMessage = "The service could not be loaded. Please reload the page.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SaveServiceAsync()
+    {
+        if (isSaving || !serviceFound)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+
+        try
+        {
+            int statusCode = await ServiceApiClient.UpdateServiceAsync(
+                Id, input, "edit-service-form");
+
+            if (statusCode == 204)
+            {
+                Navigation.NavigateTo("/services");
+            }
+            else if (statusCode == 404)
+            {
+                errorMessage = "The service is no longer available.";
+                serviceFound = false;
+            }
+            else if (statusCode == 401 || statusCode == 403)
+            {
+                errorMessage = "Please sign in with an administrator account.";
+            }
+            else if (statusCode == 400)
+            {
+                errorMessage = "Check the entered values. If they are correct, " + "reload the page and try again.";
+            }
+            else
+            {
+                errorMessage = "The changes could not be saved. Please try again.";
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not update the service.");
+
+            errorMessage = "The request could not be completed. " + "Check the services list before trying again.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

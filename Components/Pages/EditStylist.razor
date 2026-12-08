@@ -1,0 +1,225 @@
+﻿@page "/admin/stylists/edit/{Id:int}"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using HairSalon.Web.Clients
+@using HairSalon.Web.Dtos
+@using Microsoft.AspNetCore.Authorization
+
+@inject StylistApiClient StylistApi
+@inject NavigationManager Navigation
+@inject ILogger<EditStylist> Logger
+
+<PageTitle>Edit stylist</PageTitle>
+
+<h1>Edit stylist</h1>
+
+<p>Update the stylist's details and availability.</p>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+}
+
+@if (isLoading)
+{
+    <p role="status">Loading stylist...</p>
+}
+else if (stylistFound)
+{
+    <EditForm Model="input" OnValidSubmit="SaveStylistAsync" FormName="edit-stylist" id="@FormId">
+
+        <AntiforgeryToken />
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <fieldset disabled="@isSaving">
+            <div class="mb-3">
+                <label for="stylist-first-name" class="form-label"> First name </label>
+                <InputText id="stylist-first-name" class="form-control" @bind-Value="input.FirstName" />
+            </div>
+
+            <div class="mb-3">
+                <label for="stylist-last-name" class="form-label"> Last name </label>
+                <InputText id="stylist-last-name" class="form-control" @bind-Value="input.LastName" />
+            </div>
+
+            <div class="mb-3">
+                <label for="stylist-email" class="form-label"> Email</label>
+                <InputText id="stylist-email" type="email" class="form-control" @bind-Value="input.Email" />
+            </div>
+
+            <div class="mb-3">
+                <label for="stylist-phone" class="form-label"> Phone number (optional) </label>
+                <InputText id="stylist-phone" type="tel" class="form-control" @bind-Value="input.PhoneNumber" />
+            </div>
+
+            <div class="mb-3">
+                <label for="stylist-specialization" class="form-label"> Specialization </label>
+                <InputText id="stylist-specialization" class="form-control" @bind-Value="input.Specialization" />
+            </div>
+
+            <div class="mb-3">
+                <label for="stylist-experience" class="form-label">Years of experience </label>
+                <InputNumber id="stylist-experience" class="form-control" min="0" max="80" @bind-Value="input.YearsOfExperience" />
+            </div>
+
+            <div class="mb-3">
+                <label for="stylist-bio" class="form-label"> Bio (optional) </label>
+                <InputTextArea id="stylist-bio" class="form-control" rows="3" @bind-Value="input.Bio" />
+            </div>
+
+            <div class="form-check mb-2">
+                <InputCheckbox id="stylist-available" class="form-check-input" aria-describedby="availability-help" @bind-Value="input.IsAvailable" />
+                <label for="stylist-available" class="form-check-label"> Available for booking</label>
+            </div>
+
+            <p id="availability-help" class="text-muted"> Unavailable stylists are hidden from the public list and cannot receive new bookings. Existing appointments are kept. </p>
+
+            <button type="submit" class="btn btn-primary">
+                @(isSaving ? "Saving..." : "Save changes")
+            </button>
+        </fieldset>
+    </EditForm>
+}
+
+<a href="admin/stylists" class="btn btn-outline-secondary mt-3">
+    Back to stylists
+</a>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private const string FormId = "edit-stylist-form";
+
+    private UpdateStylistDto input = new UpdateStylistDto();
+
+    private bool isLoading = true;
+    private bool stylistFound;
+    private bool isSaving;
+    private bool hasRendered;
+    private string? errorMessage;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            hasRendered = true;
+            await LoadStylistAsync();
+            StateHasChanged();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (hasRendered)
+        {
+            await LoadStylistAsync();
+        }
+    }
+
+    private async Task LoadStylistAsync()
+    {
+        isLoading = true;
+        stylistFound = false;
+        errorMessage = null;
+
+        try
+        {
+            var response = await StylistApi.GetAdminStylistAsync(Id);
+
+            if (response.StatusCode == 200 && response.Stylist != null)
+            {
+                var stylist = response.Stylist;
+
+                input = new UpdateStylistDto
+                {
+                    FirstName = stylist.FirstName,
+                    LastName = stylist.LastName,
+                    Email = stylist.Email,
+                    PhoneNumber = stylist.PhoneNumber,
+                    Specialization = stylist.Specialization,
+                    YearsOfExperience = stylist.YearsOfExperience,
+                    IsAvailable = stylist.IsAvailable,
+                    Bio = stylist.Bio
+                };
+
+                stylistFound = true;
+            }
+            else if (response.StatusCode == 404)
+            {
+                errorMessage = "The requested stylist could not be found.";
+            }
+            else if (response.StatusCode == 401 || response.StatusCode == 403)
+            {
+                errorMessage = "Please sign in with an administrator account.";
+            }
+            else
+            {
+                errorMessage = "The stylist could not be loaded. Please reload the page.";
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not load the stylist.");
+
+            errorMessage = "The stylist could not be loaded. Please reload the page.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SaveStylistAsync()
+    {
+        if (isSaving || !stylistFound)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+
+        try
+        {
+            int statusCode = await StylistApi.UpdateStylistAsync(
+                Id, input, FormId);
+
+            if (statusCode == 204)
+            {
+                Navigation.NavigateTo("/admin/stylists");
+            }
+            else if (statusCode == 404)
+            {
+                stylistFound = false;
+                errorMessage = "The stylist no longer exists.";
+            }
+            else if (statusCode == 401 || statusCode == 403)
+            {
+                errorMessage = "Please sign in with an administrator account.";
+            }
+            else if (statusCode == 400)
+            {
+                errorMessage = "Check the entered values. If they are correct, " + "reload the page and try again.";
+            }
+            else
+            {
+                errorMessage = "The changes could not be saved. Please try again.";
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not update the stylist.");
+
+            errorMessage = "Unable to confirm the result. " + "Check the stylists list before trying again.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

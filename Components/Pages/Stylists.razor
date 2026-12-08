@@ -1,0 +1,86 @@
+﻿@page "/stylists"
+@rendermode InteractiveServer
+
+@using HairSalon.Web.Clients
+@using HairSalon.Web.Dtos
+@using HairSalon.Web.Components.Shared
+
+@inject StylistApiClient StylistApi
+@inject ILogger<Stylists> Logger
+
+<PageTitle>Stylists</PageTitle>
+
+<h1>Our Stylists</h1>
+
+<p>Meet our team and explore their experience and specializations.</p>
+
+@if (isLoading)
+{
+    <p>Loading stylists...</p>
+}
+else if (errorMessage is not null)
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+
+    <button type="button"
+            class="btn btn-primary"
+            @onclick="LoadStylistsAsync">
+        Try again
+    </button>
+}
+else if (stylists.Count == 0)
+{
+    <p>No stylists are currently available.</p>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var stylist in stylists)
+        {
+            <div class="col-md-6 col-lg-4" @key="stylist.StylistId">
+                <StylistCard Stylist="@stylist" />
+            </div>
+        }
+    </div>
+}
+
+
+@code
+{
+    private List<StylistDto> stylists = new List<StylistDto>();
+    private bool isLoading;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStylistsAsync();
+    }
+
+    private async Task LoadStylistsAsync()
+    {
+        if (isLoading)
+        {
+            return;
+        }
+
+        isLoading = true;
+        errorMessage = null;
+
+        try
+        {
+            stylists = await StylistApi.GetStylistsAsync();
+        }
+        catch(Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load stylists from the API.");
+
+            errorMessage = "Unable to load stylists. Please try again.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

@@ -1,0 +1,133 @@
+﻿@page "/admin/stylists"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using HairSalon.Web.Clients
+@using HairSalon.Web.Dtos
+@using Microsoft.AspNetCore.Authorization
+
+@inject StylistApiClient StylistApi
+@inject ILogger<AdminStylists> Logger
+
+<PageTitle>Manage stylists</PageTitle>
+
+<h1>Manage stylists</h1>
+
+<p>View all stylists, including those unavailable for booking.</p>
+
+<div class="d-flex gap-2 flex-wrap mb-4">
+    <a href="admin/stylists/create" class="btn btn-primary">
+        Add stylist
+    </a>
+
+    <a href="admin" class="btn btn-outline-secondary">
+        Back to administration
+    </a>
+
+    <button type="button" class="btn btn-outline-secondary" disabled="@isLoading" @onclick="LoadStylistsAsync">
+        Refresh list
+    </button>
+</div>
+
+@if (isLoading)
+{
+    <p role="status">Loading stylists...</p>
+}
+else if (errorMessage != null)
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+}
+else if (stylists.Count == 0)
+{
+    <p>No stylists have been added yet.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Specialization</th>
+                    <th scope="col">Availability</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var stylist in stylists)
+                {
+                    <tr @key="stylist.StylistId">
+                        <td>@stylist.FirstName @stylist.LastName</td>
+                        <td>@stylist.Email</td>
+                        <td>@stylist.Specialization</td>
+                        <td>
+                            @(stylist.IsAvailable ? "Available" : "Unavailable")
+                        </td>
+                        <td>
+                            <a href="@($"admin/stylists/edit/{stylist.StylistId}")" class="btn btn-outline-primary btn-sm" aria-label="@($"Edit {stylist.FirstName} {stylist.LastName}")">
+                                Edit
+                            </a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<AdminStylistDto> stylists = new List<AdminStylistDto>();
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadStylistsAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadStylistsAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+        stylists = new List<AdminStylistDto>();
+
+        try
+        {
+            var response = await StylistApi.GetAdminStylistsAsync();
+
+            if (response.StatusCode == 200)
+            {
+                stylists = response.Stylists;
+            }
+            else if (response.StatusCode == 401)
+            {
+                errorMessage = "Please sign in again to view stylists.";
+            }
+            else if (response.StatusCode == 403)
+            {
+                errorMessage = "You do not have permission to manage stylists.";
+            }
+            else
+            {
+                errorMessage = "Stylists could not be loaded. Please try again.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unable to load the administration stylist list.");
+
+            errorMessage = "Stylists could not be loaded. Please try again.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

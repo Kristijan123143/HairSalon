@@ -1,0 +1,130 @@
+﻿@page "/admin/stylists/create"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using HairSalon.Web.Clients
+@using HairSalon.Web.Dtos
+@using Microsoft.AspNetCore.Authorization
+
+@inject StylistApiClient StylistApi
+@inject NavigationManager Navigation
+@inject ILogger<CreateStylist> Logger
+
+<PageTitle>Add stylist</PageTitle>
+
+<h1>Add stylist</h1>
+
+<p>Enter the details of the new stylist.</p>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+}
+
+<EditForm Model="input" OnValidSubmit="SaveStylistAsync" FormName="create-stylist"id="@FormId">
+
+    <AntiforgeryToken />
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <fieldset disabled="@isSaving">
+        <div class="mb-3">
+            <label for="stylist-first-name" class="form-label"> First name</label>
+            <InputText id="stylist-first-name" class="form-control" @bind-Value="input.FirstName" />
+        </div>
+
+        <div class="mb-3">
+            <label for="stylist-last-name" class="form-label"> Last name</label>
+            <InputText id="stylist-last-name" class="form-control" @bind-Value="input.LastName" />
+        </div>
+
+        <div class="mb-3">
+            <label for="stylist-email" class="form-label"> Email </label>
+            <InputText id="stylist-email" type="email" class="form-control" @bind-Value="input.Email" />
+        </div>
+
+        <div class="mb-3">
+            <label for="stylist-phone" class="form-label">Phone number (optional) </label>
+            <InputText id="stylist-phone" type="tel" class="form-control" @bind-Value="input.PhoneNumber" />
+        </div>
+
+        <div class="mb-3">
+            <label for="stylist-specialization" class="form-label">Specialization</label>
+            <InputText id="stylist-specialization" class="form-control" @bind-Value="input.Specialization" />
+        </div>
+
+        <div class="mb-3">
+            <label for="stylist-experience" class="form-label"> Years of experience </label>
+            <InputNumber id="stylist-experience" class="form-control" min="0" max="80" @bind-Value="input.YearsOfExperience" />
+        </div>
+
+        <div class="mb-3">
+            <label for="stylist-bio" class="form-label"> Bio (optional)</label>
+            <InputTextArea id="stylist-bio" class="form-control" rows="3" @bind-Value="input.Bio" />
+        </div>
+
+        <p class="text-muted"> New stylists are visible and available for booking.</p>
+
+        <button type="submit" class="btn btn-primary">
+            @(isSaving ? "Saving..." : "Save stylist")
+        </button>
+    </fieldset>
+</EditForm>
+
+<a href="admin" class="btn btn-outline-secondary mt-3">
+    Back to administration
+</a>
+
+@code {
+    private const string FormId = "create-stylist-form";
+
+    private CreateStylistDto input = new CreateStylistDto();
+    private bool isSaving;
+    private string? errorMessage;
+
+    private async Task SaveStylistAsync()
+    {
+        if (isSaving)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+
+        try
+        {
+            int statusCode = await StylistApi.CreateStylistAsync(
+                input, FormId);
+
+            if (statusCode == 201)
+            {
+                Navigation.NavigateTo("/stylists");
+            }
+            else if (statusCode == 401 || statusCode == 403)
+            {
+                errorMessage = "Please sign in with an administrator account.";
+            }
+            else if (statusCode == 400)
+            {
+                errorMessage = "Check the entered values. If they are correct, " + "reload the page and try again.";
+            }
+            else
+            {
+                errorMessage = "The stylist could not be saved. Please try again.";
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not create the stylist.");
+
+            errorMessage = "Unable to confirm the result. " + "Check the stylists list before trying again.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

@@ -1,0 +1,163 @@
+﻿@page "/services"
+@rendermode InteractiveServer
+
+@using HairSalon.Web.Clients
+@using HairSalon.Web.Dtos
+@using HairSalon.Web.Components.Shared
+
+@inject ServiceApiClient ServiceApi
+@inject ILogger<Services> Logger
+
+<PageTitle>Services</PageTitle>
+
+<h1>Our services</h1>
+
+<p>Browse our treatments, prices, and durations.</p>
+
+<form @onsubmit="LoadServicesAsync" @onsubmit:preventDefault>
+    <fieldset disabled="@isLoading" class="mb-4">
+        <legend class="visually-hidden">Filter services</legend>
+
+        <div class="row g-3 align-items-end">
+            <div class="col-md-5">
+                <label for="service-search" class="form-label">
+                    Search
+                </label>
+
+                <input id="service-search"
+                       type="search"
+                       class="form-control"
+                       placeholder="Name or description"
+                       @bind="searchText"
+                       @bind:event="oninput" />
+            </div>
+
+            <div class="col-md-3">
+                <label for="service-category" class="form-label">
+                    Category
+                </label>
+
+                <select id="service-category"
+                        class="form-select"
+                        @bind="selectedCategory">
+                    <option value="">All categories</option>
+
+                    @foreach (var category in categories)
+                    {
+                        <option value="@category">@category</option>
+                    }
+                </select>
+            </div>
+
+            <div class="col-md-4 d-flex gap-2 flex-wrap">
+                <button type="submit" class="btn btn-primary">
+                    Apply filters
+                </button>
+
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        @onclick="ResetFiltersAsync">
+                    Reset
+                </button>
+            </div>
+        </div>
+    </fieldset>
+</form>
+
+@if (isLoading)
+{
+	<p>Loading services...</p>
+}
+else if (errorMessage is not null)
+{
+	<div class="alert alert-danger" role="alert">
+		@errorMessage
+	</div>
+
+	<button type="button" class="btn btn-primary" @onclick="LoadServicesAsync">
+		Try again
+	</button>
+}
+else if (services.Count == 0)
+{
+    <p>No services found. Try changing or resetting the filters.</p>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var service in services)
+        {
+            <div class="col-md-6 col-lg-4" @key="service.ServiceId">
+                <ServiceCard Service="@service" />
+            </div>
+        }
+    </div>
+}
+
+@code 
+{
+    private List<ServiceDto> services = new();
+    private List<string> categories = new();
+
+    private string searchText = string.Empty;
+    private string selectedCategory = string.Empty;
+
+    private bool isLoading;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadServicesAsync();
+    }
+
+    private async Task LoadServicesAsync()
+    {
+        if (isLoading)
+        {
+            return;
+        }
+
+        isLoading = true;
+        errorMessage = null;
+
+        try
+        {
+            services = await ServiceApi.GetServicesAsync(
+                searchText, selectedCategory);
+
+            if (string.IsNullOrWhiteSpace(searchText) &&
+                string.IsNullOrWhiteSpace(selectedCategory))
+            {
+                categories = services
+                    .Select(service => service.Category)
+                    .Distinct()
+                    .OrderBy(category => category)
+                    .ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load services from the API.");
+
+            errorMessage =
+                "Unable to load services. Please try again.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ResetFiltersAsync()
+    {
+        if (isLoading)
+        {
+            return;
+        }
+
+        searchText = string.Empty;
+        selectedCategory = string.Empty;
+
+        await LoadServicesAsync();
+    }
+}
